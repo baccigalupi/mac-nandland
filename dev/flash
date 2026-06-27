@@ -44,6 +44,27 @@ discover_top() {
 	fi
 }
 
+extract_error() {
+	local log="$1"
+	local msg
+	msg=$(grep -m1 "Can't find iCE FTDI USB device" "$log" || true)
+	if [[ -n "$msg" ]]; then
+		echo "$msg (try: sudo kextunload -b com.apple.driver.AppleUSBFTDI)"
+		return
+	fi
+	msg=$(grep -m1 'error:' "$log" || true)
+	if [[ -n "$msg" ]]; then
+		echo "$msg"
+		return
+	fi
+	msg=$(grep -m1 '^ABORT\.' "$log" || true)
+	if [[ -n "$msg" ]]; then
+		echo "$msg"
+		return
+	fi
+	grep -v '^[[:space:]]*$' "$log" | tail -1 || true
+}
+
 [[ $# -eq 1 ]] || usage
 
 DESIGN="$1"
@@ -63,31 +84,38 @@ BIN_PATH="$DESIGN_DIR/$TOP.bin"
 	exit 1
 }
 
-ICEBURN="$ROOT/.venv/bin/iCEburn"
-[[ -x "$ICEBURN" ]] || {
-	echo "dev/flash: $ICEBURN not found — see README for host .venv setup" >&2
+ICEPROG=$(command -v iceprog || true)
+[[ -n "$ICEPROG" ]] || {
+	echo "dev/flash: iceprog not found — brew install icestorm" >&2
 	exit 1
 }
 
-"$ROOT/.venv/bin/python3" - <<'PY' || exit 1
-import sys
-import usb.core
+LOG_CAPTURE=$(mktemp)
+trap 'rm -f "$LOG_CAPTURE"' EXIT
 
-TARGET_VID, TARGET_PID = 0x1443, 0x0007
-ICESTICK_VID, ICESTICK_PID = 0x0403, 0x6010
+set +e
+"$ICEPROG" -d i:0x0403:0x6010 "$BIN_PATH" >"$LOG_CAPTURE" 2>&1
+FLASH_STATUS=$?
+set -e
 
-if usb.core.find(idVendor=TARGET_VID, idProduct=TARGET_PID) is not None:
-    sys.exit(0)
+if (( FLASH_STATUS == 0 )); then
+	echo "dev/flash $DESIGN"
+	echo
+	echo "  → programmed designs/$DESIGN/$TOP.bin"
+	exit 0
+fi
 
-if usb.core.find(idVendor=ICESTICK_VID, idProduct=ICESTICK_PID) is not None:
-    print("dev/flash: found iCEstick (FTDI 0403:6010), not iCEblink40 (1443:0007).", file=sys.stderr)
-    print("This project targets the iCEblink40-HX1K Evaluation Kit.", file=sys.stderr)
-    print("Plug in the iCEblink40, or use a different toolchain/pinout for iCEstick.", file=sys.stderr)
-    sys.exit(1)
+TIMESTAMP=$(date +%Y-%m-%d-%H%M%S)
+LOG_DIR="$ROOT/logs/$DESIGN"
+LOG_FILE="$LOG_DIR/${TIMESTAMP}-flash-error.log"
+mkdir -p "$LOG_DIR"
+cp "$LOG_CAPTURE" "$LOG_FILE"
 
-devices = [f"{d.idVendor:04x}:{d.idProduct:04x}" for d in usb.core.find(find_all=True)]
-print(f"dev/flash: no iCEblink40 found (expected USB 1443:0007). Seen: {', '.join(devices) or 'none'}", file=sys.stderr)
-sys.exit(1)
-PY
+ERROR_MSG="$(extract_error "$LOG_CAPTURE")"
 
-exec "$ICEBURN" -e -v -w "$BIN_PATH"
+echo "dev/flash $DESIGN — failed" >&2
+echo >&2
+echo "  error: ${ERROR_MSG:-unknown error}" >&2
+echo >&2
+echo "→ logs/$DESIGN/${TIMESTAMP}-flash-error.log" >&2
+exit "$FLASH_STATUS"

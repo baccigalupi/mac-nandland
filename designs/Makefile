@@ -2,7 +2,7 @@ DESIGN ?= $(error set DESIGN to the design directory name under designs/)
 TOP ?= $(error set TOP to the Verilog module name)
 
 VERILOG = $(DESIGN)/$(TOP).v
-PCF = iceblink40-hx1k.pcf
+PCF = ../go-board.pcf
 JSON = $(DESIGN)/$(TOP).json
 ASC = $(DESIGN)/$(TOP).asc
 BIN = $(DESIGN)/$(TOP).bin
@@ -18,7 +18,7 @@ pack: $(BIN)
 all: pack
 
 prog: $(BIN)
-	iCEburn -e -v -w $(BIN)
+	iceprog -d i:0x0403:0x6010 $(BIN)
 
 $(JSON): $(VERILOG)
 	yosys -p 'synth_ice40 -top $(TOP) -json $(JSON)' $(VERILOG)

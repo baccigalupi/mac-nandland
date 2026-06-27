@@ -1,2 +1,0 @@
-pyusb>=1.0
-iCEburn @ git+https://github.com/davidcarne/iceBurn.git

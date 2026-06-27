@@ -1,9 +1,9 @@
 module leds_on (
+	output LED1,
 	output LED2,
 	output LED3,
-	output LED4,
-	output LED5
+	output LED4
 );
 
-	assign {LED2, LED3, LED4, LED5} = 4'b1111;
+	assign {LED1, LED2, LED3, LED4} = 4'b1111;
 endmodule

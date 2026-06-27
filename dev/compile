@@ -64,7 +64,7 @@ determine_failed_step() {
 humanize_error() {
 	local msg="$1"
 	if [[ "$msg" =~ IO\ \'([^\']+)\'\ is\ unconstrained\ in\ PCF ]]; then
-		echo "${BASH_REMATCH[1]} not in iceblink40-hx1k.pcf"
+		echo "${BASH_REMATCH[1]} not in go-board.pcf"
 		return
 	fi
 	msg="${msg#ERROR: }"

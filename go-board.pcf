@@ -1,0 +1,55 @@
+# Nandland Go Board — iCE40HX1K VQ100
+# Pin numbers from Go_Board_Pin_Constraints.pcf (nandland/getting-started-with-fpgas)
+
+set_io CLK 15
+set_frequency CLK 25
+
+set_io LED1 56
+set_io LED2 57
+set_io LED3 59
+set_io LED4 60
+
+set_io SWITCH1 53
+set_io SWITCH2 51
+set_io SWITCH3 54
+set_io SWITCH4 52
+
+set_io SEG1_A 3
+set_io SEG1_B 4
+set_io SEG1_C 93
+set_io SEG1_D 91
+set_io SEG1_E 90
+set_io SEG1_F 1
+set_io SEG1_G 2
+
+set_io SEG2_A 100
+set_io SEG2_B 99
+set_io SEG2_C 97
+set_io SEG2_D 95
+set_io SEG2_E 94
+set_io SEG2_F 8
+set_io SEG2_G 96
+
+set_io UART_RX 73
+set_io UART_TX 74
+
+set_io VGA_HSYNC 26
+set_io VGA_VSYNC 27
+set_io VGA_R0 36
+set_io VGA_R1 37
+set_io VGA_R2 40
+set_io VGA_G0 29
+set_io VGA_G1 30
+set_io VGA_G2 33
+set_io VGA_B0 28
+set_io VGA_B1 41
+set_io VGA_B2 42
+
+set_io PMOD1 65
+set_io PMOD2 64
+set_io PMOD3 63
+set_io PMOD4 62
+set_io PMOD7 78
+set_io PMOD8 79
+set_io PMOD9 80
+set_io PMOD10 81

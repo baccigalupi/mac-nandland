@@ -24,34 +24,34 @@ This includes:
 
 ## Project purpose
 
-Build FPGA bitstreams for the **Lattice iCEblink40-HX1K Evaluation Kit** (document **EB73**) using open-source tools, with a Docker/host split on macOS.
+Build FPGA bitstreams for the **[Nandland Go Board](https://nandland.com/the-go-board/)** (iCE40HX1K VQ100) using open-source tools, with a Docker/host split on macOS.
 
-Full workflow: [`docs/iceblink40-hx1k-macos-workflow.md`](docs/iceblink40-hx1k-macos-workflow.md)
+Full workflow: [`docs/go-board-macos-workflow.md`](docs/go-board-macos-workflow.md)
 
 ## Board (critical)
 
-Target: **iCEblink40-HX1K** — **not** the iCEstick.
+Target: **Nandland Go Board** — iCE40HX1K, VQ100, FTDI USB.
 
-| | iCEblink40-HX1K | iCEstick (wrong) |
-|---|---|---|
-| FPGA | iCE40HX1K, **VQ100** | iCE40HX1K, TQ144 |
-| User LEDs | 4 (LD2–LD5), pins 59/56/53/51 | 5, pins 95–99 |
-| Clock | **3.33 MHz**, pin 13 | 12 MHz, pin 21 |
-| USB programmer | On-board MCU → **iCEburn** (VID `0x1443`, PID `0x0007`) | FTDI → `iceprog` |
+| | Go Board |
+|---|---|
+| User LEDs | `LED1`–`LED4`, pins 56/57/59/60 |
+| Switches | `SWITCH1`–`SWITCH4`, pins 53/51/54/52 |
+| Clock | **25 MHz**, pin 15 (`CLK`) |
+| USB programmer | FTDI → **`iceprog`** (VID `0x0403`, PID `0x6010`) |
 
-Pin constraints: [`designs/iceblink40-hx1k.pcf`](designs/iceblink40-hx1k.pcf)
+Pin constraints: [`go-board.pcf`](go-board.pcf) at repo root.
 
-If `iCEburn` reports `Device not found`, verify the board is an iCEblink40 (not an FTDI iCEstick) and is plugged in. Do not add USB-scan scripts — tell the user to check `system_profiler SPUSBDataType` or ask them to confirm the board model.
+If `iceprog` fails, verify the Go Board is plugged in and `which iceprog` resolves. Do not add USB-scan scripts — ask the user to confirm the board model.
 
 ## Architecture
 
 | Step | Where | Tool |
 |------|-------|------|
 | Synthesis + P&R + bitstream | Docker | yosys, nextpnr-ice40, icepack |
-| USB programming (macOS) | Host `.venv` | iCEburn + pyusb + libusb |
-| USB programming (Linux) | Docker container | iCEburn via `make prog` |
+| USB programming (macOS) | Host | `iceprog` |
+| USB programming (Linux) | Docker container | `iceprog` via `make prog` |
 
-Docker Desktop on macOS **cannot** pass USB into containers. Flash from the host `.venv` on Mac.
+Docker Desktop on macOS **cannot** pass USB into containers. Flash from the host with `dev/flash` on Mac.
 
 ## Approved commands (use these, not wrappers)
 
@@ -66,16 +66,16 @@ Build a design:
 ```bash
 dev/compile leds_on
 dev/compile blink
+dev/compile switches
 ```
 
 Flash on macOS (board plugged in):
 
 ```bash
 dev/flash leds_on
-dev/flash blink
 ```
 
-Uses `.venv/bin/iCEburn` — no manual venv activation needed.
+Uses host `iceprog` — no venv required.
 
 Flash on Linux (from container):
 
@@ -86,10 +86,8 @@ docker compose run --rm ice40 make DESIGN=leds_on TOP=leds_on prog
 Host programmer setup (one-time):
 
 ```bash
-brew install libusb
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements-programming.txt
+brew install icestorm
+which iceprog
 ```
 
 ## What to change vs. leave alone
@@ -98,14 +96,13 @@ pip install -r requirements-programming.txt
 
 - Verilog under `designs/<name>/` (one or more `.v` files; `dev/compile` discovers the top module)
 - Shared [`designs/Makefile`](designs/Makefile) (parameterized by `DESIGN` and `TOP` — do not add per-design Makefiles)
-- Shared `designs/iceblink40-hx1k.pcf` (only with user approval — affects all designs)
-- `Dockerfile`, `docker-compose.yml`, `requirements-programming.txt`
+- [`go-board.pcf`](go-board.pcf) (only with user approval — affects all designs)
+- `Dockerfile`, `docker-compose.yml`
 - Documentation in `docs/` or `README.md`
 
 **Do not add without explicit request:**
 
 - Shell or Python scripts of any kind
-- iCEstick pin constraints or `iceprog` workflow
 - Lattice iCEcube2 / proprietary toolchain integration
 - Container USB workarounds on macOS
 
@@ -114,21 +111,21 @@ pip install -r requirements-programming.txt
 Each design lives in `designs/<name>/` with at least one `.v` file. No per-design Makefile.
 
 - `dev/compile <name>` finds the top module from the `.v` filename (single file, or `<name>.v` when several exist)
-- Shared [`designs/Makefile`](designs/Makefile) runs `yosys` → `nextpnr-ice40 --hx1k --package vq100` → `icepack` using [`designs/iceblink40-hx1k.pcf`](designs/iceblink40-hx1k.pcf)
+- Shared [`designs/Makefile`](designs/Makefile) runs `yosys` → `nextpnr-ice40 --hx1k --package vq100` → `icepack` using [`go-board.pcf`](../go-board.pcf)
 - The `module` name in the `.v` file must match the filename used as `TOP`
+- Port names must match [`go-board.pcf`](go-board.pcf) (`LED1`–`LED4`, `SWITCH1`–`SWITCH4`, `CLK`, etc.)
 
-Build artifacts (`*.json`, `*.asc`, `*.bin`) are gitignored. Failed compile logs go to `logs/<design>/` (gitignored).
+Build artifacts (`*.json`, `*.asc`, `*.bin`) are gitignored. Failed logs go to `logs/<design>/` (gitignored).
 
 ## Key files
 
 | File | Role |
 |------|------|
-| [`Dockerfile`](Dockerfile) | Ubuntu 24.04 synthesis toolchain + `/opt/venv` with iCEburn |
-| [`docker-compose.yml`](docker-compose.yml) | Mounts `./designs`, USB passthrough for Linux |
-| [`requirements-programming.txt`](requirements-programming.txt) | pyusb + iCEburn (image and host `.venv`) |
+| [`Dockerfile`](Dockerfile) | Ubuntu 24.04 synthesis toolchain (yosys, nextpnr, icepack, iceprog) |
+| [`docker-compose.yml`](docker-compose.yml) | Mounts repo root, USB passthrough for Linux |
+| [`go-board.pcf`](go-board.pcf) | Go Board pin constraints |
 | [`designs/Makefile`](designs/Makefile) | Shared build rules (`DESIGN`, `TOP`) |
-| [`designs/iceblink40-hx1k.pcf`](designs/iceblink40-hx1k.pcf) | Board pin constraints |
-| [`docs/iceblink40-hx1k-macos-workflow.md`](docs/iceblink40-hx1k-macos-workflow.md) | Detailed workflow and verification checklist |
+| [`docs/go-board-macos-workflow.md`](docs/go-board-macos-workflow.md) | Detailed workflow and verification checklist |
 
 ## Scope discipline
 
