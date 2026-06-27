@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+	echo "usage: dev/flash <design>" >&2
+	echo "  designs: leds_on, blink" >&2
+	exit 1
+}
+
+[[ $# -eq 1 ]] || usage
+
+DESIGN="$1"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+DESIGN_DIR="$ROOT/designs/$DESIGN"
+
+[[ -d "$DESIGN_DIR" ]] || {
+	echo "dev/flash: unknown design '$DESIGN'" >&2
+	exit 1
+}
+
+[[ -f "$DESIGN_DIR/Makefile" ]] || {
+	echo "dev/flash: no Makefile in designs/$DESIGN" >&2
+	exit 1
+}
+
+BIN_NAME="$(awk -F' = ' '/^TOP = / { top=$2 } /^BIN = / { bin=$2 } END { gsub(/\$\(TOP\)/, top, bin); print bin }' "$DESIGN_DIR/Makefile")"
+BIN_PATH="$DESIGN_DIR/$BIN_NAME"
+
+[[ -f "$BIN_PATH" ]] || {
+	echo "dev/compile: $BIN_PATH not found — build first:" >&2
+	echo "  dev/compile $DESIGN" >&2
+	exit 1
+}
+
+ICEBURN="$ROOT/.venv/bin/iCEburn"
+[[ -x "$ICEBURN" ]] || {
+	echo "dev/flash: $ICEBURN not found — see README for host .venv setup" >&2
+	exit 1
+}
+
+"$ROOT/.venv/bin/python3" - <<'PY' || exit 1
+import sys
+import usb.core
+
+TARGET_VID, TARGET_PID = 0x1443, 0x0007
+ICESTICK_VID, ICESTICK_PID = 0x0403, 0x6010
+
+if usb.core.find(idVendor=TARGET_VID, idProduct=TARGET_PID) is not None:
+    sys.exit(0)
+
+if usb.core.find(idVendor=ICESTICK_VID, idProduct=ICESTICK_PID) is not None:
+    print("dev/flash: found iCEstick (FTDI 0403:6010), not iCEblink40 (1443:0007).", file=sys.stderr)
+    print("This project targets the iCEblink40-HX1K Evaluation Kit.", file=sys.stderr)
+    print("Plug in the iCEblink40, or use a different toolchain/pinout for iCEstick.", file=sys.stderr)
+    sys.exit(1)
+
+devices = [f"{d.idVendor:04x}:{d.idProduct:04x}" for d in usb.core.find(find_all=True)]
+print(f"dev/flash: no iCEblink40 found (expected USB 1443:0007). Seen: {', '.join(devices) or 'none'}", file=sys.stderr)
+sys.exit(1)
+PY
+
+exec "$ICEBURN" -e -v -w "$BIN_PATH"

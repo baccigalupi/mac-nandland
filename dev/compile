@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+	echo "usage: dev/compile <design>" >&2
+	echo "  designs: leds_on, blink" >&2
+	exit 1
+}
+
+[[ $# -eq 1 ]] || usage
+
+DESIGN="$1"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+DESIGN_DIR="$ROOT/designs/$DESIGN"
+
+[[ -d "$DESIGN_DIR" ]] || {
+	echo "dev/compile: unknown design '$DESIGN'" >&2
+	exit 1
+}
+
+[[ -f "$DESIGN_DIR/Makefile" ]] || {
+	echo "dev/compile: no Makefile in designs/$DESIGN" >&2
+	exit 1
+}
+
+cd "$ROOT"
+docker compose run --rm --user "$(id -u):$(id -g)" ice40 make -C "$DESIGN"
+
+BIN_NAME="$(awk -F' = ' '/^TOP = / { top=$2 } /^BIN = / { bin=$2 } END { gsub(/\$\(TOP\)/, top, bin); print bin }' "$DESIGN_DIR/Makefile")"
+echo "dev/compile: wrote designs/$DESIGN/$BIN_NAME"

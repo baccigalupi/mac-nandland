@@ -1,0 +1,13 @@
+services:
+  ice40:
+    build: .
+    image: ice-bot-toolchain
+    volumes:
+      - ./designs:/work
+    working_dir: /work
+    platform: linux/amd64
+    stdin_open: true
+    tty: true
+    # USB access for iCEburn (works on Linux hosts only — see README)
+    devices:
+      - /dev/bus/usb:/dev/bus/usb

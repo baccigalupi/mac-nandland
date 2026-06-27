@@ -1,0 +1,12 @@
+# Lattice iCEblink40-HX1K Evaluation Kit (EB73)
+# User LEDs LD2–LD5: FPGA pins 59, 56, 53, 51
+# 3.33 MHz oscillator: FPGA pin 13 (GBIN7)
+# Source: YosysHQ/icestorm examples/iceblink/iceblink.pcf
+#         Lattice EB73 User's Guide, Table 4
+
+set_io LED2 59
+set_io LED3 56
+set_io LED4 53
+set_io LED5 51
+set_io clk 13
+set_frequency clk 3.33
