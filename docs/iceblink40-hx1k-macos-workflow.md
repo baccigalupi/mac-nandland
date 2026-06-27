@@ -86,11 +86,11 @@ iCEburn @ git+https://github.com/davidcarne/iceBurn.git
 ### Build bitstream (Docker — venv not needed)
 
 ```bash
-docker compose run --rm ice40 make -C leds_on   # diagnostic: all 4 LEDs on
-docker compose run --rm ice40 make -C blink     # binary counter ~1s/step
+dev/compile leds_on   # diagnostic: all 4 LEDs on
+dev/compile blink     # binary counter ~1s/step
 ```
 
-Outputs: `designs/leds_on/leds_on.bin`, `designs/blink/blinky.bin`
+Add a design by creating `designs/<name>/` with at least one `.v` file — no Makefile needed. Outputs: `designs/leds_on/leds_on.bin`, `designs/blink/blinky.bin`
 
 ### Flash board (host — board plugged in)
 
@@ -113,7 +113,7 @@ docker compose run --rm ice40 bash
 | [`../designs/leds_on/`](../designs/leds_on/) | All 4 user LEDs high — verifies pinout + programming | New |
 | [`../designs/blink/`](../designs/blink/) | 4-bit counter on LD2–LD5 | [icestorm `example.v`](https://github.com/YosysHQ/icestorm/blob/master/examples/iceblink/example.v) |
 
-Both Makefiles use `--hx1k --package vq100` and shared [`../designs/iceblink40-hx1k.pcf`](../designs/iceblink40-hx1k.pcf).
+All designs share [`../designs/Makefile`](../designs/Makefile) (`--hx1k --package vq100`) and [`../designs/iceblink40-hx1k.pcf`](../designs/iceblink40-hx1k.pcf).
 
 ## Verification checklist
 
@@ -121,10 +121,10 @@ Run these before claiming the setup works:
 
 1. `docker compose build` — exit 0
 2. `docker compose run --rm ice40 bash -lc 'yosys -V && nextpnr-ice40 --version && iCEburn --help'` — tools present in image
-3. `docker compose run --rm ice40 make -C leds_on` — produces `leds_on.bin`
+3. `dev/compile leds_on` — produces `designs/leds_on/leds_on.bin`
 4. `source .venv/bin/activate && which iCEburn` — resolves to `.venv/bin/`
-5. `iCEburn -e -v -w designs/leds_on/leds_on.bin` — board plugged in; all 4 green LEDs (LD2–LD5) light up
-6. `docker compose run --rm ice40 make -C blink` + flash `blinky.bin` — LEDs count
+5. `dev/flash leds_on` — board plugged in; all 4 green LEDs (LD2–LD5) light up
+6. `dev/compile blink` + `dev/flash blink` — LEDs count
 
 ## Troubleshooting
 
@@ -133,7 +133,7 @@ Run these before claiming the setup works:
 - **USB errors in Docker on Mac** — expected; flash from host `.venv`
 - **`No backend available`** — `brew install libusb`; ensure venv is active
 - **Power LED on, user LEDs off** — LD1 is not programmable; try `leds_on` first
-- **Root-owned artifacts in `designs/`** — `docker compose run --rm --user "$(id -u):$(id -g)" ice40 make -C blink`
+- **Root-owned artifacts in `designs/`** — `dev/compile` already passes `--user "$(id -u):$(id -g)"` to Docker
 
 ## What is intentionally excluded
 

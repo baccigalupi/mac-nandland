@@ -1,33 +1,64 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+DESIGNS_DIR="$ROOT/designs"
+
+list_designs() {
+	local d
+	for d in "$DESIGNS_DIR"/*/; do
+		[[ -d "$d" ]] || continue
+		local name
+		name=$(basename "$d")
+		[[ "$name" == "*" ]] && continue
+		shopt -s nullglob
+		local v_files=("$d"*.v)
+		(( ${#v_files[@]} > 0 )) && echo "  $name"
+	done
+}
+
 usage() {
 	echo "usage: dev/flash <design>" >&2
-	echo "  designs: leds_on, blink" >&2
+	echo "  designs:" >&2
+	list_designs >&2
 	exit 1
+}
+
+discover_top() {
+	local design="$1"
+	local design_dir="$2"
+	local prefix="$3"
+
+	shopt -s nullglob
+	local v_files=("$design_dir"/*.v)
+	if (( ${#v_files[@]} == 1 )); then
+		basename "${v_files[0]}" .v
+	elif [[ -f "$design_dir/$design.v" ]]; then
+		echo "$design"
+	elif (( ${#v_files[@]} == 0 )); then
+		echo "$prefix: no .v file in designs/$design" >&2
+		exit 1
+	else
+		echo "$prefix: multiple .v files in designs/$design — add only one, or name one $design.v" >&2
+		exit 1
+	fi
 }
 
 [[ $# -eq 1 ]] || usage
 
 DESIGN="$1"
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-DESIGN_DIR="$ROOT/designs/$DESIGN"
+DESIGN_DIR="$DESIGNS_DIR/$DESIGN"
 
 [[ -d "$DESIGN_DIR" ]] || {
 	echo "dev/flash: unknown design '$DESIGN'" >&2
 	exit 1
 }
 
-[[ -f "$DESIGN_DIR/Makefile" ]] || {
-	echo "dev/flash: no Makefile in designs/$DESIGN" >&2
-	exit 1
-}
-
-BIN_NAME="$(awk -F' = ' '/^TOP = / { top=$2 } /^BIN = / { bin=$2 } END { gsub(/\$\(TOP\)/, top, bin); print bin }' "$DESIGN_DIR/Makefile")"
-BIN_PATH="$DESIGN_DIR/$BIN_NAME"
+TOP="$(discover_top "$DESIGN" "$DESIGN_DIR" "dev/flash")"
+BIN_PATH="$DESIGN_DIR/$TOP.bin"
 
 [[ -f "$BIN_PATH" ]] || {
-	echo "dev/compile: $BIN_PATH not found — build first:" >&2
+	echo "dev/flash: $BIN_PATH not found — build first:" >&2
 	echo "  dev/compile $DESIGN" >&2
 	exit 1
 }

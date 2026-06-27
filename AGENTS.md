@@ -80,7 +80,7 @@ Uses `.venv/bin/iCEburn` — no manual venv activation needed.
 Flash on Linux (from container):
 
 ```bash
-docker compose run --rm ice40 make -C leds_on prog
+docker compose run --rm ice40 make DESIGN=leds_on TOP=leds_on prog
 ```
 
 Host programmer setup (one-time):
@@ -96,8 +96,8 @@ pip install -r requirements-programming.txt
 
 **OK to add or edit:**
 
-- Verilog under `designs/<name>/`
-- Per-design `Makefile` following existing `leds_on` / `blink` pattern
+- Verilog under `designs/<name>/` (one or more `.v` files; `dev/compile` discovers the top module)
+- Shared [`designs/Makefile`](designs/Makefile) (parameterized by `DESIGN` and `TOP` — do not add per-design Makefiles)
 - Shared `designs/iceblink40-hx1k.pcf` (only with user approval — affects all designs)
 - `Dockerfile`, `docker-compose.yml`, `requirements-programming.txt`
 - Documentation in `docs/` or `README.md`
@@ -111,13 +111,13 @@ pip install -r requirements-programming.txt
 
 ## Design conventions
 
-Each design lives in `designs/<name>/` with:
+Each design lives in `designs/<name>/` with at least one `.v` file. No per-design Makefile.
 
-- `<top>.v` — Verilog source
-- `Makefile` — `yosys` → `nextpnr-ice40 --hx1k --package vq100` → `icepack`
-- `PCF = ../iceblink40-hx1k.pcf` — shared pin constraints
+- `dev/compile <name>` finds the top module from the `.v` filename (single file, or `<name>.v` when several exist)
+- Shared [`designs/Makefile`](designs/Makefile) runs `yosys` → `nextpnr-ice40 --hx1k --package vq100` → `icepack` using [`designs/iceblink40-hx1k.pcf`](designs/iceblink40-hx1k.pcf)
+- The `module` name in the `.v` file must match the filename used as `TOP`
 
-Build artifacts (`*.json`, `*.asc`, `*.bin`) are gitignored.
+Build artifacts (`*.json`, `*.asc`, `*.bin`) are gitignored. Failed compile logs go to `logs/<design>/` (gitignored).
 
 ## Key files
 
@@ -126,6 +126,7 @@ Build artifacts (`*.json`, `*.asc`, `*.bin`) are gitignored.
 | [`Dockerfile`](Dockerfile) | Ubuntu 24.04 synthesis toolchain + `/opt/venv` with iCEburn |
 | [`docker-compose.yml`](docker-compose.yml) | Mounts `./designs`, USB passthrough for Linux |
 | [`requirements-programming.txt`](requirements-programming.txt) | pyusb + iCEburn (image and host `.venv`) |
+| [`designs/Makefile`](designs/Makefile) | Shared build rules (`DESIGN`, `TOP`) |
 | [`designs/iceblink40-hx1k.pcf`](designs/iceblink40-hx1k.pcf) | Board pin constraints |
 | [`docs/iceblink40-hx1k-macos-workflow.md`](docs/iceblink40-hx1k-macos-workflow.md) | Detailed workflow and verification checklist |
 

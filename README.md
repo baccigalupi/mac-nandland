@@ -83,11 +83,13 @@ dev/flash blink
 
 No venv activation needed — `dev/flash` calls `.venv/bin/iCEburn` directly.
 
-**Linux** — can flash from the container:
+**Linux** — can flash from the container (USB passthrough):
 
 ```bash
-docker compose run --rm ice40 make -C leds_on prog
+docker compose run --rm ice40 make DESIGN=leds_on TOP=leds_on prog
 ```
+
+Use `dev/compile` to discover `TOP` when the `.v` filename differs from the design directory (e.g. `blink` → `blinky`).
 
 Interactive shell:
 
@@ -109,6 +111,7 @@ ice-bot/
 ├── requirements-programming.txt   # iCEburn pip deps (image + host .venv)
 ├── .venv/                         # host programmer env (gitignored)
 └── designs/
+    ├── Makefile                 # shared build rules
     ├── iceblink40-hx1k.pcf
     ├── leds_on/
     └── blink/
@@ -131,5 +134,5 @@ ice-bot/
 ### Root-owned build artifacts
 
 ```bash
-docker compose run --rm --user "$(id -u):$(id -g)" ice40 make -C blink
+dev/compile blink
 ```

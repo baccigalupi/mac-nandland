@@ -1,30 +1,161 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+DESIGNS_DIR="$ROOT/designs"
+
+STEP1="Verilog compile"
+STEP2="Pin routing"
+STEP3="Compile to binary"
+
+list_designs() {
+	local d
+	for d in "$DESIGNS_DIR"/*/; do
+		[[ -d "$d" ]] || continue
+		local name
+		name=$(basename "$d")
+		[[ "$name" == "*" ]] && continue
+		shopt -s nullglob
+		local v_files=("$d"*.v)
+		(( ${#v_files[@]} > 0 )) && echo "  $name"
+	done
+}
+
 usage() {
 	echo "usage: dev/compile <design>" >&2
-	echo "  designs: leds_on, blink" >&2
+	echo "  designs:" >&2
+	list_designs >&2
 	exit 1
+}
+
+discover_top() {
+	local design="$1"
+	local design_dir="$2"
+	local prefix="$3"
+
+	shopt -s nullglob
+	local v_files=("$design_dir"/*.v)
+	if (( ${#v_files[@]} == 1 )); then
+		basename "${v_files[0]}" .v
+	elif [[ -f "$design_dir/$design.v" ]]; then
+		echo "$design"
+	elif (( ${#v_files[@]} == 0 )); then
+		echo "$prefix: no .v file in designs/$design" >&2
+		exit 1
+	else
+		echo "$prefix: multiple .v files in designs/$design — add only one, or name one $design.v" >&2
+		exit 1
+	fi
+}
+
+determine_failed_step() {
+	local log="$1"
+	if grep -q '::step:pack::' "$log"; then
+		echo 3
+	elif grep -q '::step:place::' "$log"; then
+		echo 2
+	elif grep -q '::step:synth::' "$log"; then
+		echo 1
+	else
+		echo 1
+	fi
+}
+
+humanize_error() {
+	local msg="$1"
+	if [[ "$msg" =~ IO\ \'([^\']+)\'\ is\ unconstrained\ in\ PCF ]]; then
+		echo "${BASH_REMATCH[1]} not in iceblink40-hx1k.pcf"
+		return
+	fi
+	msg="${msg#ERROR: }"
+	echo "$msg"
+}
+
+extract_error() {
+	local log="$1"
+	local msg
+	msg=$(grep -m1 '^ERROR:' "$log" || true)
+	if [[ -n "$msg" ]]; then
+		humanize_error "$msg"
+		return
+	fi
+	msg=$(grep 'make: \*\*\*' "$log" | tail -1 || true)
+	if [[ -n "$msg" ]]; then
+		echo "$msg"
+		return
+	fi
+	grep -v '^[[:space:]]*$' "$log" | tail -1 || true
+}
+
+print_steps() {
+	local failed_step="${1:-0}" # 0 = all ok
+	local error_msg="${2:-}"
+
+	local s1 s2 s3
+	if (( failed_step == 0 )); then
+		s1=ok; s2=ok; s3=ok
+	elif (( failed_step == 1 )); then
+		s1="FAILED — $error_msg"; s2="—"; s3="—"
+	elif (( failed_step == 2 )); then
+		s1=ok; s2="FAILED — $error_msg"; s3="—"
+	else
+		s1=ok; s2=ok; s3="FAILED — $error_msg"
+	fi
+
+	printf '  1. %-22s %s\n' "$STEP1" "$s1"
+	printf '  2. %-22s %s\n' "$STEP2" "$s2"
+	printf '  3. %-22s %s\n' "$STEP3" "$s3"
 }
 
 [[ $# -eq 1 ]] || usage
 
 DESIGN="$1"
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-DESIGN_DIR="$ROOT/designs/$DESIGN"
+DESIGN_DIR="$DESIGNS_DIR/$DESIGN"
 
 [[ -d "$DESIGN_DIR" ]] || {
 	echo "dev/compile: unknown design '$DESIGN'" >&2
 	exit 1
 }
 
-[[ -f "$DESIGN_DIR/Makefile" ]] || {
-	echo "dev/compile: no Makefile in designs/$DESIGN" >&2
-	exit 1
-}
+TOP="$(discover_top "$DESIGN" "$DESIGN_DIR" "dev/compile")"
 
 cd "$ROOT"
-docker compose run --rm --user "$(id -u):$(id -g)" ice40 make -C "$DESIGN"
+LOG_CAPTURE=$(mktemp)
+trap 'rm -f "$LOG_CAPTURE"' EXIT
 
-BIN_NAME="$(awk -F' = ' '/^TOP = / { top=$2 } /^BIN = / { bin=$2 } END { gsub(/\$\(TOP\)/, top, bin); print bin }' "$DESIGN_DIR/Makefile")"
-echo "dev/compile: wrote designs/$DESIGN/$BIN_NAME"
+set +e
+docker compose run --rm --user "$(id -u):$(id -g)" ice40 bash -ec "
+	echo '::step:synth::'
+	make DESIGN=\"$DESIGN\" TOP=\"$TOP\" synth
+	echo '::step:place::'
+	make DESIGN=\"$DESIGN\" TOP=\"$TOP\" place
+	echo '::step:pack::'
+	make DESIGN=\"$DESIGN\" TOP=\"$TOP\" pack
+" >"$LOG_CAPTURE" 2>&1
+BUILD_STATUS=$?
+set -e
+
+if (( BUILD_STATUS == 0 )); then
+	echo "dev/compile $DESIGN"
+	echo
+	print_steps
+	echo
+	echo "→ designs/$DESIGN/$TOP.bin"
+	exit 0
+fi
+
+FAILED_STEP="$(determine_failed_step "$LOG_CAPTURE")"
+TIMESTAMP=$(date +%Y-%m-%d-%H%M%S)
+LOG_DIR="$ROOT/logs/$DESIGN"
+LOG_FILE="$LOG_DIR/${TIMESTAMP}-error.log"
+mkdir -p "$LOG_DIR"
+cp "$LOG_CAPTURE" "$LOG_FILE"
+
+ERROR_MSG="$(extract_error "$LOG_CAPTURE")"
+
+echo "dev/compile $DESIGN — failed at step $FAILED_STEP" >&2
+echo >&2
+print_steps "$FAILED_STEP" "${ERROR_MSG:-unknown error}" >&2
+echo >&2
+echo "→ logs/$DESIGN/${TIMESTAMP}-error.log" >&2
+exit "$BUILD_STATUS"
