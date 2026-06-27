@@ -1,4 +1,4 @@
-# ice-bot
+# mac-nandland-go-learning
 
 A Mac-usable, Docker-driven repo for working through the exercises in [Getting Started with FPGAs](https://nandland.com/book-getting-started-with-fpga/) on the [Nandland Go Board](https://nandland.com/the-go-board/). You write Verilog, build the design inside Docker to produce a bitstream file, then load that file onto the board over USB from your Mac using `iceprog`.
 
@@ -110,7 +110,7 @@ dev/flash switches
 ## Project layout
 
 ```
-ice-bot/
+mac-nandland-go-learning/
 ├── go-board.pcf
 ├── dev/compile, dev/flash
 ├── designs/<name>/<name>.v

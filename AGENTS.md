@@ -1,4 +1,4 @@
-# Agent instructions — ice-bot
+# Agent instructions — mac-nandland-go-learning
 
 Guidance for AI agents working in this repository.
 

@@ -12,4 +12,4 @@ RUN apt-get update \
 		yosys \
 	&& rm -rf /var/lib/apt/lists/*
 
-WORKDIR /ice-bot/designs
+WORKDIR /mac-nandland-go-learning/designs

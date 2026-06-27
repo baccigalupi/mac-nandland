@@ -1,10 +1,10 @@
 services:
   ice40:
     build: .
-    image: ice-bot-toolchain
+    image: mac-nandland-go-learning-toolchain
     volumes:
-      - .:/ice-bot
-    working_dir: /ice-bot/designs
+      - .:/mac-nandland-go-learning
+    working_dir: /mac-nandland-go-learning/designs
     platform: linux/amd64
     stdin_open: true
     tty: true
