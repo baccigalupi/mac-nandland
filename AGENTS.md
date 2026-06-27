@@ -26,7 +26,7 @@ This includes:
 
 Build FPGA bitstreams for the **[Nandland Go Board](https://nandland.com/the-go-board/)** (iCE40HX1K VQ100) using open-source tools, with a Docker/host split on macOS.
 
-Full workflow: [`docs/go-board-macos-workflow.md`](docs/go-board-macos-workflow.md)
+User setup and workflows: [`README.md`](README.md)
 
 ## Board (critical)
 
@@ -64,15 +64,13 @@ docker compose build
 Build a design:
 
 ```bash
-dev/compile leds_on
-dev/compile blink
 dev/compile switches
 ```
 
 Flash on macOS (board plugged in):
 
 ```bash
-dev/flash leds_on
+dev/flash switches
 ```
 
 Uses host `iceprog` — no venv required.
@@ -80,7 +78,7 @@ Uses host `iceprog` — no venv required.
 Flash on Linux (from container):
 
 ```bash
-docker compose run --rm ice40 make DESIGN=leds_on TOP=leds_on prog
+docker compose run --rm ice40 make DESIGN=switches TOP=switches prog
 ```
 
 Host programmer setup (one-time):
@@ -98,7 +96,7 @@ which iceprog
 - Shared [`designs/Makefile`](designs/Makefile) (parameterized by `DESIGN` and `TOP` — do not add per-design Makefiles)
 - [`go-board.pcf`](go-board.pcf) (only with user approval — affects all designs)
 - `Dockerfile`, `docker-compose.yml`
-- Documentation in `docs/` or `README.md`
+- [`README.md`](README.md)
 
 **Do not add without explicit request:**
 
@@ -125,7 +123,7 @@ Build artifacts (`*.json`, `*.asc`, `*.bin`) are gitignored. Failed logs go to `
 | [`docker-compose.yml`](docker-compose.yml) | Mounts repo root, USB passthrough for Linux |
 | [`go-board.pcf`](go-board.pcf) | Go Board pin constraints |
 | [`designs/Makefile`](designs/Makefile) | Shared build rules (`DESIGN`, `TOP`) |
-| [`docs/go-board-macos-workflow.md`](docs/go-board-macos-workflow.md) | Detailed workflow and verification checklist |
+| [`README.md`](README.md) | User setup and workflows |
 
 ## Scope discipline
 

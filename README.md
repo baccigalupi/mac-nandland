@@ -1,99 +1,119 @@
-# ice-bot — Nandland Go Board Docker Toolchain
+# ice-bot
 
-Open-source toolchain for the **Nandland Go Board** (Lattice iCE40 HX1K): Yosys → nextpnr-ice40 → icepack in Docker; **`iceprog`** on the host to flash.
+A Mac-usable, Docker-driven repo for working through the exercises in [Getting Started with FPGAs](https://nandland.com/book-getting-started-with-fpga/) on the [Nandland Go Board](https://nandland.com/the-go-board/). You write Verilog, build the design inside Docker to produce a bitstream file, then load that file onto the board over USB from your Mac using `iceprog`.
 
-Full workflow: [`docs/go-board-macos-workflow.md`](docs/go-board-macos-workflow.md). Agent instructions: [`AGENTS.md`](AGENTS.md).
+## Install (one-time setup)
 
-## Hardware
+1. **Docker Desktop** — install manually from [docker.com](https://www.docker.com/products/docker-desktop/), then build the toolchain image:
 
-**Board:** [Nandland Go Board](https://nandland.com/the-go-board/) — iCE40HX1K, VQ100 package
+   ```bash
+   docker compose build
+   ```
 
-| | Go Board (this repo) |
-|---|---|
-| FPGA | iCE40 HX1K, **VQ100** |
-| User LEDs | 4 — `LED1`–`LED4` |
-| Switches | 4 — `SWITCH1`–`SWITCH4` |
-| Clock | 25 MHz, pin 15 (`CLK`) |
-| USB | FTDI → **`iceprog`** (`0403:6010`) |
+   On Apple Silicon, `platform: linux/amd64` is already set in [`docker-compose.yml`](docker-compose.yml).
 
-Pin constraints: [`go-board.pcf`](go-board.pcf) at repo root.
+2. **`iceprog`** — install on the Mac host:
 
-## Prerequisites
+   ```bash
+   brew install icestorm
+   which iceprog
+   ```
 
-- Docker and Docker Compose
-- On Apple Silicon, `platform: linux/amd64` is set in `docker-compose.yml`
-- Go Board plugged in via USB
-- **`iceprog`** on the host (macOS: `brew install icestorm`)
+## Pins and constraints
 
-Verify:
+Every design shares one pin constraint file at the repo root: [`go-board.pcf`](go-board.pcf). It maps logical signal names to physical FPGA pin numbers on the Go Board. When you compile, the build uses this file to wire each signal name in your Verilog to the correct pin on the board.
 
-```bash
-which iceprog
-```
+### What PCF is
 
-## Usage
+Maps logical names (`LED1`, `CLK`) to physical FPGA pin numbers.
 
-Build the Docker image:
+### Why it matters
 
-```bash
-docker compose build
-```
+Shared by every design; the compiler uses it to assign pins.
 
-Build a design:
+### How to read the .pcf file
 
-```bash
-dev/compile leds_on
-dev/compile blink
-dev/compile switches
-```
+For each line in the file, an input or output is mapped to a port name
+and a pin. For example: `set_io LED1 56` means signal `LED1` is wired to pin 56 on the FPGA.
 
-Flash the board (host — board plugged in):
+### Writing designs that work with the .pcf file
 
-```bash
-dev/flash leds_on
-```
+Port names in your `.v` file **must match** PCF names exactly (`LED1`, not `led1`).
 
-**Linux** — can flash from the container (USB passthrough):
+### Clock
 
-```bash
-docker compose run --rm ice40 make DESIGN=leds_on TOP=leds_on prog
-```
+Certain designs require a clock. On this go board that constant is set to `CLK` and configured with the frequency of 25 MHz. 
 
-Interactive shell:
+### What's in the file
+
+LEDs, switches, 7-seg displays, UART, VGA, PMOD — from Nandland's official pinout.
+
+Do not edit `go-board.pcf` unless you know what you're doing — it affects all designs.
+
+## Workflows
+
+### Writing a new design
+
+Create a folder under `designs/` with a Verilog file, then compile and flash:
 
 ```bash
-docker compose run --rm ice40 bash
+mkdir designs/my_design
+# create designs/my_design/my_design.v
+dev/compile my_design
+dev/flash my_design
 ```
+
+#### How it works
+
+- One folder per design under `designs/`
+- The module name must match the `.v` filename used as top (single file → filename is top; multiple files → name one `<design>.v`)
+- Port names must match [`go-board.pcf`](go-board.pcf)
+- A shared Makefile [`designs/Makefile`](designs/Makefile) handles the build
+- Example: [`designs/switches/switches.v`](designs/switches/switches.v)
+
+### Compiling
+
+To compile for your project use the handy script:
+
+```bash
+dev/compile switches          # or any design name
+```
+
+The compile is in three stages:
+
+1. **Verilog compile** — turns your `.v` file into a netlist
+2. **Pin routing** — assigns each signal to a Go Board pin using `go-board.pcf`
+3. **Compile to binary** — produces the `.bin` file you flash
+
+If an error occurs, more details will be written to `logs/<design>/<datetime>.log`
+
+#### How it works
+
+- [`dev/compile`](dev/compile) runs `yosys` (synthesis) → `nextpnr-ice40` (place/route with PCF) → `icepack` (bitstream) inside Docker
+- Output: `designs/<name>/<top>.bin`
+- Failures are logged to `logs/<name>/`
+
+### Flashing
+
+The Go board has to be plugged in via USB for flashing the board to work.
+
+```bash
+dev/flash switches
+```
+
+#### How it works
+
+- [`dev/flash`](dev/flash) runs the Mac host `iceprog`. In is not Docker, because macOS cannot pass USB to containers
+- Writes the `.bin` to the iCE40 SRAM via the board's FTDI chip (`0403:6010`)
+- You must compile first and `dev/flash` will fail if the `.bin` is missing.
 
 ## Project layout
 
 ```
 ice-bot/
-├── go-board.pcf                   # board pin constraints
-├── dev/
-│   ├── compile                    # build bitstream (Docker)
-│   └── flash                      # host iceprog
-├── docs/
-│   └── go-board-macos-workflow.md
-├── Dockerfile
-├── docker-compose.yml
-└── designs/
-    ├── Makefile
-    ├── leds_on/
-    ├── blink/
-    └── switches/
+├── go-board.pcf
+├── dev/compile, dev/flash
+├── designs/<name>/<name>.v
+├── Dockerfile, docker-compose.yml
+└── README.md
 ```
-
-## Troubleshooting
-
-**`dev/flash: iceprog not found`** — `brew install icestorm`
-
-**USB errors in container on macOS** — expected. Use host `dev/flash` instead.
-
-**User LEDs off after flash** — run `dev/compile leds_on` first (old bitstreams used wrong PCF). Check `logs/` for compile or flash errors.
-
-**`dev/compile` pin routing failed** — Verilog port names must match [`go-board.pcf`](go-board.pcf).
-
-### Root-owned build artifacts
-
-`dev/compile` passes `--user "$(id -u):$(id -g)"` to Docker automatically.
